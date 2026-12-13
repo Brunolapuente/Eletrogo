@@ -121,7 +121,7 @@
 
   <section id="t-board">
     <div class="row" style="margin-bottom:10px"><span class="muted" style="font-size:12px">Arraste os cartões entre as etapas ou abra o ponto para editar.</span>
-      <label class="row" style="gap:6px;font-size:12px;margin-left:auto;color:var(--muted)"><input type="checkbox" id="showLost" style="width:auto" /> mostrar perdidos</label></div>
+      <label class="row" style="gap:6px;font-size:12px;margin-left:auto;color:var(--muted)"><input type="checkbox" id="showLost" style="width:auto" /> mostrar declinados</label></div>
     <div class="board" id="board"></div>
   </section>
 
@@ -182,7 +182,7 @@
           <label class="f">Link do Google Maps<input name="mapsUrl" placeholder="https://maps.app.goo.gl/…" /></label>
           <label class="f">Etapa<select name="stage"></select></label>
           <label class="f">Responsável EletroGo<input name="owner" /></label>
-          <label class="f">Motivo da perda (se perdido)<input name="lostReason" /></label>
+          <label class="f">Motivo do declínio (se declinado)<input name="lostReason" /></label>
         </div>
       </div>
       <div class="sec"><h5>Contato no local</h5>
@@ -257,7 +257,7 @@ const STAGES = [
   {id:"negociacao",   label:"Negociação",        color:"#FFAB00"},
   {id:"fechado",      label:"Contrato assinado", color:"#22c55e"},
   {id:"implantacao",  label:"Em implantação",    color:"#FF5C00"},
-  {id:"perdido",      label:"Perdido",           color:"#ef4444"},
+  {id:"declinado",    label:"Declinado",         color:"#ef4444"},
 ];
 const HUB_KIND = "HUB EletroGo (recarga + serviços)";
 const HUB_PARTS = ["Café / lanchonete","Lounge de espera / coworking","Loja de conveniência","Banheiros","Lava-rápido / estética automotiva","Estacionamento rotativo","Showroom / test drive de parceiros","Mídia e publicidade","Bicicletário / micromobilidade","Espaço para eventos"];
@@ -295,16 +295,16 @@ const SEED = [
 // HUBs: recarga + outros serviços no mesmo terreno.
 const SEED_HUBS = [
   blank({id:"P-004", name:"HUB Trajano Reis", kind:HUB_KIND, district:"São Francisco", address:"R. Trajano Reis, 477 - São Francisco",
-    stage:"implantacao", dc:"1 × 60", ac:"1 × 22",
+    stage:"identificado", dc:"1 × 60", ac:"1 × 22",
     notes:"HUB EletroGo: recarga e outros serviços no mesmo local. Modelo semelhante ao planejado para o Alto da XV.",
-    nextStep:"Definir os componentes do HUB além da recarga", log:[{d:new Date().toISOString(),t:"Cadastrado como HUB em implantação."}]}),
+    nextStep:"Definir os componentes do HUB além da recarga", log:[{d:new Date().toISOString(),t:"Cadastrado como HUB em vista."}]}),
   blank({id:"P-005", name:"HUB Alto da XV", kind:HUB_KIND, district:"Alto da XV", address:"R. Prof. Brandão, 434-A - Alto da XV",
-    stage:"perdido", dc:"1 × 120", ac:"1 × 22", landTenure:"Terreno de terceiro (terrenista)", landStatus:"Sem acordo",
+    stage:"declinado", dc:"1 × 120", ac:"1 × 22", landTenure:"Terreno de terceiro (terrenista)", landStatus:"Sem acordo",
     lostReason:"Negociação com o terrenista não avançou",
     notes:"Projeto de HUB não realizado por falta de acordo com o terrenista. Serve de referência para o Trajano Reis e próximos HUBs.",
-    log:[{d:new Date().toISOString(),t:"Registrado como perdido: negociação com o terrenista."}]}),
+    log:[{d:new Date().toISOString(),t:"Registrado como declinado: negociação com o terrenista."}]}),
 ];
-const SEED_VERSION = 2;
+const SEED_VERSION = 3;
 const DEFAULT = {assump:{price:1.99, energy:0.95, hostPct:10, mdr:2.5, fixed:250}, prospects:[...SEED,...SEED_HUBS], seq:5, seedVersion:SEED_VERSION};
 let S = load();
 function load(){
@@ -315,7 +315,18 @@ function load(){
       SEED_HUBS.forEach(h=>{ const x=structuredClone(h);
         while(ids.has(x.id)){ seq=Math.max(seq,+x.id.slice(2))+1; x.id="P-"+String(seq).padStart(3,"0"); }
         seq=Math.max(seq,+x.id.slice(2)); ids.add(x.id); d.prospects.push(x); });
-      d.seq=Math.max(seq,5); d.seedVersion=SEED_VERSION; }
+      d.seq=Math.max(seq,5); }
+    if((raw.seedVersion||1) < 3){
+      d.prospects.forEach(p=>{
+        if(p.stage==="perdido") p.stage="declinado";                 // "Perdido" passou a se chamar "Declinado"
+        (p.log||[]).forEach(l=>{ l.t=String(l.t).replace(/Perdido/g,"Declinado").replace(/perdido/g,"declinado"); });
+        if(p.name==="HUB Trajano Reis" && p.stage==="implantacao"){   // Trajano Reis está em vista, não em implantação
+          p.stage="identificado"; p.log=[...(p.log||[]),{d:new Date().toISOString(),t:"Etapa corrigida: Em implantação → Em vista"}];
+          if(p.log.some(l=>l.t==="Cadastrado como HUB em implantação.")) p.log=p.log.map(l=>l.t==="Cadastrado como HUB em implantação."?{...l,t:"Cadastrado como HUB."}:l);
+        }
+      });
+    }
+    d.seedVersion=SEED_VERSION;
     d.prospects=d.prospects.map(p=>({...blank(),...p}));
     return d; } }catch{}
   return structuredClone(DEFAULT);
@@ -354,11 +365,11 @@ function projection(p){
   const capex=+p.capex||0;
   return {kwh,gross,hubRev,margin,payback: capex&&margin>0? capex/margin : null, capex};
 }
-const isLate = p => p.nextDate && p.nextDate < today() && !["fechado","implantacao","perdido"].includes(p.stage);
+const isLate = p => p.nextDate && p.nextDate < today() && !["fechado","implantacao","declinado"].includes(p.stage);
 
 /* render */
 function renderKpis(){
-  const active=S.prospects.filter(p=>p.stage!=="perdido");
+  const active=S.prospects.filter(p=>p.stage!=="declinado");
   const won=S.prospects.filter(p=>["fechado","implantacao"].includes(p.stage));
   const pipe=active.filter(p=>!["fechado","implantacao"].includes(p.stage));
   const capex=pipe.reduce((a,p)=>a+(+p.capex||0),0);
@@ -366,7 +377,7 @@ function renderKpis(){
   const late=S.prospects.filter(isLate).length;
   const k=[
     ["Pontos no funil", pipe.length, `${S.prospects.length} cadastrados no total`],
-    ["Fechados / implantação", won.length, `${S.prospects.filter(p=>p.stage==="perdido").length} perdidos`],
+    ["Fechados / implantação", won.length, `${S.prospects.filter(p=>p.stage==="declinado").length} declinados`],
     ["CAPEX do funil", money(capex), "soma dos pontos com CAPEX informado"],
     ["Receita potencial/mês", money(rev), "dos pontos com projeção preenchida"],
     ["Ações atrasadas", late, late?"ver Próximas ações":"em dia"],
@@ -386,7 +397,7 @@ function card(p){
 }
 function renderBoard(){
   const show=$("#showLost").checked;
-  $("#board").innerHTML=STAGES.filter(s=>show||s.id!=="perdido").map(s=>{
+  $("#board").innerHTML=STAGES.filter(s=>show||s.id!=="declinado").map(s=>{
     const items=S.prospects.filter(p=>p.stage===s.id).sort((a,b)=>(score(b)??-1)-(score(a)??-1));
     return `<div class="col" data-stage="${s.id}"><h4><span><span class="dot" style="background:${s.color}"></span> ${s.label}</span><span>${items.length}</span></h4>
       ${items.map(card).join("")||`<div class="empty">—</div>`}</div>`;
@@ -396,14 +407,14 @@ function renderBoard(){
 function renderList(){
   const rows=[...S.prospects].sort((a,b)=>(score(b)??-1)-(score(a)??-1));
   $("#listTable").innerHTML=rows.length?`<table><tr><th>Ponto</th><th>Tipo</th><th>Bairro / endereço</th><th>Etapa</th><th class="n">Nota</th><th class="n">kWh/mês</th><th class="n">Receita/mês</th><th class="n">Margem/mês</th><th class="n">CAPEX</th><th class="n">Payback</th><th>Contato</th></tr>
-  ${rows.map(p=>{const pr=projection(p), st=stage(p.stage); return `<tr class="click" data-id="${esc(p.id)}"><td><b>${esc(p.name)}</b>${isHub(p)?'<span class="hubtag">HUB</span>':""}${p.stage==="perdido"&&p.lostReason?`<div class="muted" style="font-size:11px">${esc(p.lostReason)}</div>`:""}</td><td>${esc(isHub(p)?"HUB":p.kind)}</td><td>${esc(p.district||p.address||"—")}</td>
+  ${rows.map(p=>{const pr=projection(p), st=stage(p.stage); return `<tr class="click" data-id="${esc(p.id)}"><td><b>${esc(p.name)}</b>${isHub(p)?'<span class="hubtag">HUB</span>':""}${p.stage==="declinado"&&p.lostReason?`<div class="muted" style="font-size:11px">${esc(p.lostReason)}</div>`:""}</td><td>${esc(isHub(p)?"HUB":p.kind)}</td><td>${esc(p.district||p.address||"—")}</td>
     <td><span class="pill"><span class="dot" style="background:${st.color}"></span>${st.label}</span></td><td class="n">${scoreBadge(score(p))}</td>
     <td class="n">${pr?num(pr.kwh):"—"}</td><td class="n">${pr?money(pr.gross):"—"}</td><td class="n" style="color:${pr?(pr.margin>=0?"var(--ok)":"var(--bad)"):"inherit"}">${pr?money(pr.margin):"—"}</td>
     <td class="n">${p.capex?money(p.capex):"—"}</td><td class="n">${pr?.payback?num(pr.payback,1)+" meses":"—"}</td><td>${esc(p.contactName||"—")}${p.contactPhone?` · ${esc(p.contactPhone)}`:""}</td></tr>`;}).join("")}</table>`:`<div class="empty">Nenhum ponto cadastrado.</div>`;
 }
 
 function renderActions(){
-  const rows=S.prospects.filter(p=>p.nextStep && !["perdido"].includes(p.stage)).sort((a,b)=>(a.nextDate||"9999").localeCompare(b.nextDate||"9999"));
+  const rows=S.prospects.filter(p=>p.nextStep && p.stage!=="declinado").sort((a,b)=>(a.nextDate||"9999").localeCompare(b.nextDate||"9999"));
   $("#actTable").innerHTML=rows.length?`<table><tr><th>Até</th><th>Ponto</th><th>Próximo passo</th><th>Etapa</th><th>Responsável</th><th>Contato</th></tr>
   ${rows.map(p=>`<tr class="click" data-id="${esc(p.id)}"><td class="${isLate(p)?"late":""}">${p.nextDate?fmtD(p.nextDate):"sem data"}${isLate(p)?" · atrasado":""}</td><td><b>${esc(p.name)}</b></td><td style="white-space:normal">${esc(p.nextStep)}</td><td>${stage(p.stage).label}</td><td>${esc(p.owner||"—")}</td><td>${esc(p.contactPhone||p.contactEmail||"—")}</td></tr>`).join("")}</table>`:`<div class="empty">Nenhuma próxima ação definida.</div>`;
 }
@@ -499,7 +510,7 @@ $("#btnSaveA").onclick=()=>{ S.assump={price:+$("#aPrice").value||0,energy:+$("#
 function download(data,name,type){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 $("#btnBackup").onclick=()=>download(JSON.stringify(S,null,2),`backup-prospeccao-${today()}.json`,"application/json");
 $("#btnCsv").onclick=()=>{
-  const head=["id","nome","tipo","bandeira","bairro","endereco","etapa","nota","contato","telefone","email","capex","kwh_mes","receita_mes","margem_mes","payback_meses","proximo_passo","ate","responsavel","terreno","negociacao_terreno","terrenista","componentes_hub","outras_receitas_hub","motivo_perda"];
+  const head=["id","nome","tipo","bandeira","bairro","endereco","etapa","nota","contato","telefone","email","capex","kwh_mes","receita_mes","margem_mes","payback_meses","proximo_passo","ate","responsavel","terreno","negociacao_terreno","terrenista","componentes_hub","outras_receitas_hub","motivo_declinio"];
   const br=v=>v==null||v===""?"":String(typeof v==="number"? Math.round(v*100)/100 : v).replace(".",",");
   const rows=S.prospects.map(p=>{const pr=projection(p); return [p.id,p.name,p.kind,p.brandName,p.district,p.address,stage(p.stage).label,score(p)??"",p.contactName,p.contactPhone,p.contactEmail,br(p.capex),br(pr?.kwh),br(pr?.gross),br(pr?.margin),br(pr?.payback),p.nextStep,p.nextDate,p.owner,p.landTenure,p.landStatus,p.landOwner,(p.hubParts||[]).join(", "),br(p.hubRevenue),p.lostReason];});
   download("﻿"+[head,...rows].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n"),`prospeccao-${today()}.csv`,"text/csv");
