@@ -184,7 +184,15 @@ const SK_LGPD    = "eg_lgpd";
 const SK_ONBOARD = "eg_onboard";
 
 /* ─── DADOS MOCK ─── */
+/* Eletropostos em operação. Os demais ficam guardados em STATIONS_INATIVAS
+   (fora do app) até voltarem a operar: basta mover de volta para cá. */
 const STATIONS = [
+  { id:"ELP-004", name:"Eletroposto Fukami", address:"Posto BR Fukami · R. Getúlio Vargas - Água Verde, Curitiba - PR", distanceKm:2.0, rating:null, badge:"⛽ Posto BR Fukami",
+    connectors:[{id:"C1",type:"CCS2",powerKw:60,priceKwh:1.99,status:"disponivel"},{id:"C2",type:"Type 2",powerKw:22,priceKwh:1.49,status:"disponivel"}]},
+];
+
+/* Fora de operação por ora — mantidos para reativação futura. */
+const STATIONS_INATIVAS = [
   { id:"ELP-001", name:"Eletroposto Batel", address:"Av. N. Sra. Aparecida - Seminário, Curitiba - PR", distanceKm:1.8, rating:null, badge:"⚡ Polo Batel",
     connectors:[{id:"C1",type:"CCS2",powerKw:60,priceKwh:1.99,status:"disponivel"},{id:"C2",type:"CCS2",powerKw:60,priceKwh:1.99,status:"disponivel"},{id:"C3",type:"Type 2",powerKw:22,priceKwh:1.49,status:"disponivel"}]},
   { id:"ELP-002", name:"Eletroposto Alto da XV", address:"R. Prof. Brandão, 434-A - Curitiba - PR", distanceKm:4.2, rating:null, badge:"🏥 Próx. Hospitais/UFPR",
@@ -192,6 +200,7 @@ const STATIONS = [
   { id:"ELP-003", name:"Hub Trajano Reis", address:"R. Trajano Reis, 477 - São Francisco, Curitiba - PR", distanceKm:2.5, rating:null, badge:"🚧 Em implantação",
     connectors:[{id:"C1",type:"CCS2",powerKw:60,priceKwh:1.99,status:"manutencao"},{id:"C2",type:"Type 2",powerKw:22,priceKwh:1.49,status:"manutencao"}]},
 ];
+const OPERATIONAL_IDS = new Set(STATIONS.map(s=>s.id));
 
 const INITIAL_COUPONS = [
   {id:"WELCOME20",title:"Boas-vindas",big:"20% OFF",description:"na sua primeira recarga na rede EletroGo",type:"percent",value:20,used:false,active:false,icon:"🎉",color:"from-[#FF5C00] to-[#E05000]"},
@@ -242,6 +251,7 @@ const STATION_COORDS  = {
   "ELP-001":{lat:-25.4425, lng:-49.2900}, // Batel / Seminário
   "ELP-002":{lat:-25.4148, lng:-49.2585}, // Alto da XV / UFPR
   "ELP-003":{lat:-25.4169, lng:-49.2693}, // São Francisco / Trajano Reis
+  "ELP-004":{lat:-25.4495, lng:-49.2805}, // Fukami · R. Getúlio Vargas, Água Verde (aprox. — conferir no mapa)
 };
 
 /* ─── Supabase client (null se não configurado) ─── */
@@ -513,7 +523,7 @@ function SupportButton(){
 const INITIAL_NOTIFS = [
   {id:1,icon:"⚡",title:"Bem-vindo à EletroGo!",body:"Seu app de recarga EV em Curitiba está pronto.",time:"agora",read:false},
   {id:2,icon:"🎉",title:"Cupom WELCOME20 disponível",body:"20% de desconto na sua primeira recarga.",time:"há 2 min",read:false},
-  {id:3,icon:"📍",title:"Novo posto próximo",body:"Eletroposto Batel está a 1,8 km de você.",time:"há 5 min",read:true},
+  {id:3,icon:"📍",title:"Eletroposto em operação",body:"Eletroposto Fukami (Posto BR, Água Verde) está em operação.",time:"há 5 min",read:true},
 ];
 
 function NotifPanel({notifs,onRead,onClose}){
@@ -2019,7 +2029,9 @@ function App(){
   /* ── Carrega estações do Supabase (preços/status em tempo real) ── */
   useEffect(()=>{
     sbLoadStations().then(data=>{
-      if(data&&data.length) setStations(data);
+      // Só mostra eletropostos em operação; se o Supabase ainda não tiver o Fukami, mantém a lista local.
+      const ops=(data||[]).filter(st=>OPERATIONAL_IDS.has(st.id));
+      if(ops.length) setStations(ops);
     });
   },[]);
   const [completedSession,setCompletedSession] = useState(null);

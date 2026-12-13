@@ -40,6 +40,14 @@
       "dest": "/gestao.html"
     },
     {
+      "src": "/prospeccao(\\.html)?/?",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow",
+        "Cache-Control": "no-cache"
+      },
+      "dest": "/prospeccao.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/index.html"
     }
