@@ -195,9 +195,11 @@ const STATIONS = [
 const STATIONS_INATIVAS = [
   { id:"ELP-001", name:"Eletroposto Batel", address:"Av. N. Sra. Aparecida - Seminário, Curitiba - PR", distanceKm:1.8, rating:null, badge:"⚡ Polo Batel",
     connectors:[{id:"C1",type:"CCS2",powerKw:60,priceKwh:1.99,status:"disponivel"},{id:"C2",type:"CCS2",powerKw:60,priceKwh:1.99,status:"disponivel"},{id:"C3",type:"Type 2",powerKw:22,priceKwh:1.49,status:"disponivel"}]},
+  // Alto da XV: projeto de HUB não realizado (negociação com o terrenista não avançou).
   { id:"ELP-002", name:"Eletroposto Alto da XV", address:"R. Prof. Brandão, 434-A - Curitiba - PR", distanceKm:4.2, rating:null, badge:"🏥 Próx. Hospitais/UFPR",
     connectors:[{id:"C1",type:"CCS2",powerKw:120,priceKwh:2.19,status:"disponivel"},{id:"C2",type:"Type 2",powerKw:22,priceKwh:1.49,status:"disponivel"}]},
-  { id:"ELP-003", name:"Hub Trajano Reis", address:"R. Trajano Reis, 477 - São Francisco, Curitiba - PR", distanceKm:2.5, rating:null, badge:"🚧 Em implantação",
+  // HUB Trajano Reis: recarga + outros serviços (modelo planejado para o Alto da XV). Em implantação.
+  { id:"ELP-003", name:"HUB Trajano Reis", address:"R. Trajano Reis, 477 - São Francisco, Curitiba - PR", distanceKm:2.5, rating:null, badge:"🏗️ HUB em implantação",
     connectors:[{id:"C1",type:"CCS2",powerKw:60,priceKwh:1.99,status:"manutencao"},{id:"C2",type:"Type 2",powerKw:22,priceKwh:1.49,status:"manutencao"}]},
 ];
 const OPERATIONAL_IDS = new Set(STATIONS.map(s=>s.id));

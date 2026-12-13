@@ -86,6 +86,11 @@
   .log{border-left:2px solid var(--line);padding-left:12px;margin:0}
   .log li{list-style:none;margin-bottom:10px;font-size:13px}
   .log li small{color:var(--muted);display:block}
+  .hubtag{font-size:10px;font-weight:700;padding:1px 7px;border-radius:6px;background:rgba(255,92,0,.18);color:var(--brand);margin-left:6px;vertical-align:middle}
+  .landwarn{font-size:11px;color:var(--warn);margin-bottom:6px}
+  .chk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:6px 14px;margin-bottom:10px}
+  .chk label{display:flex;gap:8px;align-items:center;font-size:13px}
+  .chk input{width:auto}
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink3);border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:9;box-shadow:0 8px 30px rgba(0,0,0,.4)}
 </style>
 </head>
@@ -96,7 +101,7 @@
       <img src="icon-192.png" alt="" />
       <div>
         <h1>Prospecção de eletropostos</h1>
-        <p>Novos pontos de recarga EletroGo · Curitiba</p>
+        <p>Novos eletropostos e HUBs EletroGo · Curitiba</p>
       </div>
     </div>
     <div class="row">
@@ -188,6 +193,22 @@
           <label class="f">E-mail<input name="contactEmail" type="email" /></label>
         </div>
       </div>
+      <div class="sec"><h5>Terreno / imóvel</h5>
+        <div class="f2">
+          <label class="f">Situação do imóvel<select name="landTenure"><option value="">A verificar</option><option>Do próprio anfitrião</option><option>Terreno de terceiro (terrenista)</option><option>Locação pela EletroGo</option><option>Área pública / concessão</option></select></label>
+          <label class="f">Proprietário do terreno (terrenista)<input name="landOwner" /></label>
+          <label class="f">Negociação do terreno<select name="landStatus"><option value="">Não iniciada</option><option>Em negociação</option><option>Acordo verbal</option><option>Contrato assinado</option><option>Sem acordo</option></select></label>
+          <label class="f">Prazo / condições do contrato<input name="landTerms" placeholder="ex.: 10 anos, carência de 6 meses…" /></label>
+        </div>
+      </div>
+      <div class="sec" id="hubSec"><h5>Componentes do HUB</h5>
+        <div class="chk" id="hubChk"></div>
+        <div class="f2">
+          <label class="f" style="grid-column:1/-1">Outros serviços / observações do HUB<input name="hubOther" /></label>
+          <label class="f">Outras receitas do HUB (R$/mês: aluguéis, café, mídia…)<input name="hubRevenue" type="number" step="100" /></label>
+          <label class="f">Custos operacionais extras do HUB (R$/mês)<input name="hubCost" type="number" step="100" /></label>
+        </div>
+      </div>
       <div class="sec"><h5>Avaliação do ponto (0 a 5) · <span id="scoreLbl"></span></h5>
         <div class="crit" id="crit"></div>
       </div>
@@ -238,7 +259,10 @@ const STAGES = [
   {id:"implantacao",  label:"Em implantação",    color:"#FF5C00"},
   {id:"perdido",      label:"Perdido",           color:"#ef4444"},
 ];
-const KINDS = ["Posto de combustível","Restaurante","Shopping / centro comercial","Supermercado","Estacionamento","Hotel","Condomínio / empresarial","Concessionária","Outro"];
+const HUB_KIND = "HUB EletroGo (recarga + serviços)";
+const HUB_PARTS = ["Café / lanchonete","Lounge de espera / coworking","Loja de conveniência","Banheiros","Lava-rápido / estética automotiva","Estacionamento rotativo","Showroom / test drive de parceiros","Mídia e publicidade","Bicicletário / micromobilidade","Espaço para eventos"];
+const isHub = p => p.kind === HUB_KIND;
+const KINDS = [HUB_KIND,"Posto de combustível","Restaurante","Shopping / centro comercial","Supermercado","Estacionamento","Hotel","Condomínio / empresarial","Concessionária","Outro"];
 const CRITERIA = [
   {id:"traffic",  label:"Fluxo de veículos / visibilidade", w:25},
   {id:"dwell",    label:"Tempo de permanência do cliente (café, refeição, compras)", w:20},
@@ -252,6 +276,7 @@ const blank = (o={}) => ({
   id:"", name:"", kind:"Posto de combustível", brandName:"", district:"", address:"", mapsUrl:"", stage:"identificado", owner:"", lostReason:"",
   contactName:"", contactRole:"", contactPhone:"", contactEmail:"",
   scores:{}, dc:"", ac:"", infra:"", model:"Repasse % da receita", capex:"", sessionsDay:"", kwhSession:"", price:"", hostPct:"", rent:"",
+  landTenure:"", landOwner:"", landStatus:"", landTerms:"", hubParts:[], hubOther:"", hubRevenue:"", hubCost:"",
   nextStep:"", nextDate:"", notes:"", log:[], createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(), ...o,
 });
 
@@ -267,10 +292,36 @@ const SEED = [
     nextStep:"Confirmar endereço e falar com o proprietário", log:[{d:new Date().toISOString(),t:"Ponto cadastrado como em vista."}]}),
 ];
 
-const DEFAULT = {assump:{price:1.99, energy:0.95, hostPct:10, mdr:2.5, fixed:250}, prospects:SEED, seq:3};
+// HUBs: recarga + outros serviços no mesmo terreno.
+const SEED_HUBS = [
+  blank({id:"P-004", name:"HUB Trajano Reis", kind:HUB_KIND, district:"São Francisco", address:"R. Trajano Reis, 477 - São Francisco",
+    stage:"implantacao", dc:"1 × 60", ac:"1 × 22",
+    notes:"HUB EletroGo: recarga e outros serviços no mesmo local. Modelo semelhante ao planejado para o Alto da XV.",
+    nextStep:"Definir os componentes do HUB além da recarga", log:[{d:new Date().toISOString(),t:"Cadastrado como HUB em implantação."}]}),
+  blank({id:"P-005", name:"HUB Alto da XV", kind:HUB_KIND, district:"Alto da XV", address:"R. Prof. Brandão, 434-A - Alto da XV",
+    stage:"perdido", dc:"1 × 120", ac:"1 × 22", landTenure:"Terreno de terceiro (terrenista)", landStatus:"Sem acordo",
+    lostReason:"Negociação com o terrenista não avançou",
+    notes:"Projeto de HUB não realizado por falta de acordo com o terrenista. Serve de referência para o Trajano Reis e próximos HUBs.",
+    log:[{d:new Date().toISOString(),t:"Registrado como perdido: negociação com o terrenista."}]}),
+];
+const SEED_VERSION = 2;
+const DEFAULT = {assump:{price:1.99, energy:0.95, hostPct:10, mdr:2.5, fixed:250}, prospects:[...SEED,...SEED_HUBS], seq:5, seedVersion:SEED_VERSION};
 let S = load();
-function load(){ try{ const r=localStorage.getItem(LS_KEY); if(r){ const d=JSON.parse(r); return {...structuredClone(DEFAULT), ...d}; } }catch{} return structuredClone(DEFAULT); }
+function load(){
+  try{ const r=localStorage.getItem(LS_KEY); if(r){ const raw=JSON.parse(r); const d={...structuredClone(DEFAULT), ...raw};
+    // Quem já usava o painel recebe os HUBs sem perder o que cadastrou.
+    if((raw.seedVersion||1) < 2){ const ids=new Set(d.prospects.map(p=>p.id));
+      let seq=d.seq||d.prospects.length;
+      SEED_HUBS.forEach(h=>{ const x=structuredClone(h);
+        while(ids.has(x.id)){ seq=Math.max(seq,+x.id.slice(2))+1; x.id="P-"+String(seq).padStart(3,"0"); }
+        seq=Math.max(seq,+x.id.slice(2)); ids.add(x.id); d.prospects.push(x); });
+      d.seq=Math.max(seq,5); d.seedVersion=SEED_VERSION; }
+    d.prospects=d.prospects.map(p=>({...blank(),...p}));
+    return d; } }catch{}
+  return structuredClone(DEFAULT);
+}
 function save(){ localStorage.setItem(LS_KEY, JSON.stringify(S)); }
+if(localStorage.getItem(LS_KEY)) save(); // grava a atualização dos dados antigos
 
 /* helpers */
 const $ = s => document.querySelector(s);
@@ -298,9 +349,10 @@ function projection(p){
   const price=p.price!==""&&p.price!=null? +p.price : A.price;
   const hostPct=p.hostPct!==""&&p.hostPct!=null? +p.hostPct : A.hostPct;
   const kwh=sd*ks*30.4, gross=kwh*price;
-  const margin=gross - gross*A.mdr/100 - kwh*A.energy - gross*hostPct/100 - (+p.rent||0) - A.fixed;
+  const hubRev=isHub(p)? +p.hubRevenue||0 : 0, hubCost=isHub(p)? +p.hubCost||0 : 0;
+  const margin=gross - gross*A.mdr/100 - kwh*A.energy - gross*hostPct/100 - (+p.rent||0) - A.fixed + hubRev - hubCost;
   const capex=+p.capex||0;
-  return {kwh,gross,margin,payback: capex&&margin>0? capex/margin : null, capex};
+  return {kwh,gross,hubRev,margin,payback: capex&&margin>0? capex/margin : null, capex};
 }
 const isLate = p => p.nextDate && p.nextDate < today() && !["fechado","implantacao","perdido"].includes(p.stage);
 
@@ -325,7 +377,8 @@ function renderKpis(){
 function card(p){
   const pr=projection(p), sc=score(p);
   return `<div class="pc" draggable="true" data-id="${esc(p.id)}">
-    <div class="nm">${esc(p.name)}</div>
+    <div class="nm">${esc(p.name)}${isHub(p)?'<span class="hubtag">HUB</span>':""}</div>
+    ${p.landStatus&&p.landStatus!=="Contrato assinado"?`<div class="landwarn">Terreno: ${esc(p.landStatus)}</div>`:""}
     <div class="ad">${esc([p.kind,p.district||p.address].filter(Boolean).join(" · "))}</div>
     ${p.nextStep?`<div style="font-size:12px;margin-bottom:8px" class="${isLate(p)?"late":""}">→ ${esc(p.nextStep)}${p.nextDate?` · ${fmtD(p.nextDate)}`:""}</div>`:""}
     <div class="ft">${scoreBadge(sc)}<span class="muted">${pr?money(pr.gross)+"/mês":""}</span></div>
@@ -343,7 +396,7 @@ function renderBoard(){
 function renderList(){
   const rows=[...S.prospects].sort((a,b)=>(score(b)??-1)-(score(a)??-1));
   $("#listTable").innerHTML=rows.length?`<table><tr><th>Ponto</th><th>Tipo</th><th>Bairro / endereço</th><th>Etapa</th><th class="n">Nota</th><th class="n">kWh/mês</th><th class="n">Receita/mês</th><th class="n">Margem/mês</th><th class="n">CAPEX</th><th class="n">Payback</th><th>Contato</th></tr>
-  ${rows.map(p=>{const pr=projection(p), st=stage(p.stage); return `<tr class="click" data-id="${esc(p.id)}"><td><b>${esc(p.name)}</b></td><td>${esc(p.kind)}</td><td>${esc(p.district||p.address||"—")}</td>
+  ${rows.map(p=>{const pr=projection(p), st=stage(p.stage); return `<tr class="click" data-id="${esc(p.id)}"><td><b>${esc(p.name)}</b>${isHub(p)?'<span class="hubtag">HUB</span>':""}${p.stage==="perdido"&&p.lostReason?`<div class="muted" style="font-size:11px">${esc(p.lostReason)}</div>`:""}</td><td>${esc(isHub(p)?"HUB":p.kind)}</td><td>${esc(p.district||p.address||"—")}</td>
     <td><span class="pill"><span class="dot" style="background:${st.color}"></span>${st.label}</span></td><td class="n">${scoreBadge(score(p))}</td>
     <td class="n">${pr?num(pr.kwh):"—"}</td><td class="n">${pr?money(pr.gross):"—"}</td><td class="n" style="color:${pr?(pr.margin>=0?"var(--ok)":"var(--bad)"):"inherit"}">${pr?money(pr.margin):"—"}</td>
     <td class="n">${p.capex?money(p.capex):"—"}</td><td class="n">${pr?.payback?num(pr.payback,1)+" meses":"—"}</td><td>${esc(p.contactName||"—")}${p.contactPhone?` · ${esc(p.contactPhone)}`:""}</td></tr>`;}).join("")}</table>`:`<div class="empty">Nenhum ponto cadastrado.</div>`;
@@ -368,19 +421,23 @@ fm.stage.innerHTML=STAGES.map(s=>`<option value="${s.id}">${s.label}</option>`).
 $("#crit").innerHTML=CRITERIA.map(c=>`<label for="sc-${c.id}">${c.label} <span class="muted">(peso ${c.w})</span></label>
   <div class="row" style="flex-wrap:nowrap"><input type="range" min="0" max="5" step="1" id="sc-${c.id}" data-c="${c.id}" /><b id="sv-${c.id}" style="width:28px;text-align:right">—</b></div>`).join("");
 
+$("#hubChk").innerHTML=HUB_PARTS.map((h,i)=>`<label><input type="checkbox" data-hub="${i}" /> ${h}</label>`).join("");
 function draftFromForm(){
   const p={...editing};
   for(const el of fm.elements){ if(el.name) p[el.name]=el.value; }
   p.scores={...editing.scores};
+  p.hubParts=[...document.querySelectorAll("#hubChk input:checked")].map(x=>HUB_PARTS[+x.dataset.hub]);
   return p;
 }
 function refreshCalc(){
   const p=draftFromForm(), sc=score(p), pr=projection(p);
+  $("#hubSec").classList.toggle("hide", !isHub(p));
   $("#scoreLbl").innerHTML= sc==null? "nota: sem avaliação" : `nota: ${scoreBadge(sc)}`;
   CRITERIA.forEach(c=>{ $("#sv-"+c.id).textContent= p.scores[c.id]!=null? p.scores[c.id] : "—"; });
   $("#proj").innerHTML= pr? `
     <div><span class="muted">Energia/mês</span><b>${num(pr.kwh)} kWh</b></div>
     <div><span class="muted">Receita bruta/mês</span><b>${money(pr.gross)}</b></div>
+    ${pr.hubRev?`<div><span class="muted">Outras receitas HUB/mês</span><b>${money(pr.hubRev)}</b></div>`:""}
     <div><span class="muted">Margem EletroGo/mês</span><b style="color:${pr.margin>=0?"var(--ok)":"var(--bad)"}">${money(pr.margin)}</b></div>
     <div><span class="muted">Payback</span><b>${pr.payback? num(pr.payback,1)+" meses" : (pr.capex? "não se paga":"informe o CAPEX")}</b></div>`
     : `<div style="grid-column:1/-1" class="muted">Preencha recargas/dia e kWh por recarga para ver a projeção.</div>`;
@@ -394,6 +451,7 @@ function openP(id){
   fm.reset();
   for(const el of fm.elements){ if(el.name && el.name in editing) el.value=editing[el.name] ?? ""; }
   CRITERIA.forEach(c=>{ $("#sc-"+c.id).value= editing.scores[c.id] ?? 0; });
+  document.querySelectorAll("#hubChk input").forEach(x=>{ x.checked=(editing.hubParts||[]).includes(HUB_PARTS[+x.dataset.hub]); });
   $("#dlgTitle").textContent= id? editing.name : "Novo ponto";
   $("#dlgId").textContent= id? `${editing.id} · cadastrado em ${new Date(editing.createdAt).toLocaleDateString("pt-BR")}` : "";
   $("#btnDel").classList.toggle("hide",!id);
@@ -401,7 +459,8 @@ function openP(id){
   renderLog(); refreshCalc(); $("#dlg").showModal();
 }
 $("#crit").addEventListener("input",e=>{ const c=e.target.dataset.c; if(c){ editing.scores[c]=+e.target.value; refreshCalc(); } });
-fm.addEventListener("input",e=>{ if(e.target.name) refreshCalc(); });
+fm.addEventListener("input",e=>{ if(e.target.name||e.target.dataset.hub!=null) refreshCalc(); });
+fm.addEventListener("change",e=>{ if(e.target.name==="kind") refreshCalc(); });
 $("#btnLog").onclick=()=>{ const t=$("#logTxt").value.trim(); if(!t) return; editing.log.push({d:new Date().toISOString(),t}); $("#logTxt").value=""; renderLog(); };
 $("#logTxt").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#btnLog").click(); } });
 $("#btnDel").onclick=()=>{ if(!confirm(`Excluir "${editing.name}" do funil?`)) return; S.prospects=S.prospects.filter(p=>p.id!==editing.id); save(); $("#dlg").close("cancel"); renderAll(); toast("Ponto excluído"); };
@@ -440,9 +499,9 @@ $("#btnSaveA").onclick=()=>{ S.assump={price:+$("#aPrice").value||0,energy:+$("#
 function download(data,name,type){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 $("#btnBackup").onclick=()=>download(JSON.stringify(S,null,2),`backup-prospeccao-${today()}.json`,"application/json");
 $("#btnCsv").onclick=()=>{
-  const head=["id","nome","tipo","bandeira","bairro","endereco","etapa","nota","contato","telefone","email","capex","kwh_mes","receita_mes","margem_mes","payback_meses","proximo_passo","ate","responsavel"];
+  const head=["id","nome","tipo","bandeira","bairro","endereco","etapa","nota","contato","telefone","email","capex","kwh_mes","receita_mes","margem_mes","payback_meses","proximo_passo","ate","responsavel","terreno","negociacao_terreno","terrenista","componentes_hub","outras_receitas_hub","motivo_perda"];
   const br=v=>v==null||v===""?"":String(typeof v==="number"? Math.round(v*100)/100 : v).replace(".",",");
-  const rows=S.prospects.map(p=>{const pr=projection(p); return [p.id,p.name,p.kind,p.brandName,p.district,p.address,stage(p.stage).label,score(p)??"",p.contactName,p.contactPhone,p.contactEmail,br(p.capex),br(pr?.kwh),br(pr?.gross),br(pr?.margin),br(pr?.payback),p.nextStep,p.nextDate,p.owner];});
+  const rows=S.prospects.map(p=>{const pr=projection(p); return [p.id,p.name,p.kind,p.brandName,p.district,p.address,stage(p.stage).label,score(p)??"",p.contactName,p.contactPhone,p.contactEmail,br(p.capex),br(pr?.kwh),br(pr?.gross),br(pr?.margin),br(pr?.payback),p.nextStep,p.nextDate,p.owner,p.landTenure,p.landStatus,p.landOwner,(p.hubParts||[]).join(", "),br(p.hubRevenue),p.lostReason];});
   download("﻿"+[head,...rows].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n"),`prospeccao-${today()}.csv`,"text/csv");
 };
 $("#fileRestore").onchange=async e=>{
