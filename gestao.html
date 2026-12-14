@@ -293,8 +293,8 @@ const DEFAULT_STATE = {
     hours:"24h", contact:"",
   },
   connectors:[
-    {id:"C1", type:"CCS2", powerKw:60, priceKwh:1.99, status:"disponivel"},
-    {id:"C2", type:"Type 2", powerKw:22, priceKwh:1.49, status:"disponivel"},
+    // 1 carregador DC de 80 kW (nominal), operando limitado a 75 kW.
+    {id:"C1", type:"CCS2", powerKw:75, nominalKw:80, priceKwh:1.99, status:"disponivel"},
   ],
   finance:{energyCostKwh:0.95, hostSharePct:10, mdrPct:2.5, fixedMonthly:0},
   sessions:[],
@@ -303,7 +303,13 @@ const DEFAULT_STATE = {
 
 let S = load();
 function load(){
-  try{ const raw = localStorage.getItem(LS_KEY); if(raw) return {...structuredClone(DEFAULT_STATE), ...JSON.parse(raw)}; }catch{}
+  try{ const raw = localStorage.getItem(LS_KEY); if(raw){
+    const d={...structuredClone(DEFAULT_STATE), ...JSON.parse(raw)};
+    // Troca a configuração provisória (60 kW + 22 kW) pelo carregador real, se ninguém tiver mexido nela.
+    const old=d.connectors||[];
+    if(old.length===2 && old[0].id==="C1" && old[0].powerKw===60 && old[1].id==="C2" && old[1].powerKw===22 && old[1].type==="Type 2")
+      d.connectors=[{...structuredClone(DEFAULT_STATE.connectors[0]), priceKwh:old[0].priceKwh, status:old[0].status}];
+    return d; } }catch{}
   return structuredClone(DEFAULT_STATE);
 }
 function save(){ localStorage.setItem(LS_KEY, JSON.stringify(S)); }
@@ -396,7 +402,7 @@ function renderOverview(){
 
   $("#connNow").innerHTML=S.connectors.map(cn=>{ const st=STATUS[cn.status]||STATUS.offline;
     return `<div class="card conn" style="background:var(--ink2)"><div class="row" style="justify-content:space-between"><span class="t">${esc(cn.id)}</span><span class="pill"><span class="dot" style="background:${st.color}"></span>${st.label}</span></div>
-    <div class="muted">${esc(cn.type)} · ${num(cn.powerKw,0)} kW · ${money(cn.priceKwh)}/kWh</div></div>`; }).join("") || `<div class="empty">Nenhum conector cadastrado.</div>`;
+    <div class="muted">${esc(cn.type)} · ${num(cn.powerKw,0)} kW${cn.nominalKw&&cn.nominalKw!==cn.powerKw?` (nominal ${num(cn.nominalKw,0)} kW)`:""} · ${money(cn.priceKwh)}/kWh</div></div>`; }).join("") || `<div class="empty">Nenhum conector cadastrado.</div>`;
 
   const rec=[...S.sessions].sort((a,b)=>new Date(b.start)-new Date(a.start)).slice(0,8);
   $("#recent").innerHTML=rec.length? `<table><tr><th>Início</th><th>Con.</th><th class="n">kWh</th><th class="n">Valor</th></tr>${rec.map(s=>`<tr><td>${fmtDT(s.start)}${s.demo?'<span class="demo-tag">demo</span>':""}</td><td>${esc(s.connectorId)}</td><td class="n">${num(s.kwh,1)}</td><td class="n">${money(s.amount)}</td></tr>`).join("")}</table>` : `<div class="empty">Nenhuma recarga registrada ainda.<br><br><button class="btn pri" onclick="openSess()">+ Lançar recarga</button></div>`;
@@ -419,11 +425,12 @@ function renderSessions(){
 function delSess(id){ if(!confirm(`Excluir a recarga ${id}?`)) return; S.sessions=S.sessions.filter(s=>s.id!==id); save(); renderAll(); }
 
 function renderConnectors(){
-  $("#connTable").innerHTML=`<table><tr><th>ID</th><th>Tipo</th><th class="n">Potência (kW)</th><th class="n">Tarifa (R$/kWh)</th><th>Status</th><th class="n">Recargas no período</th><th class="n">kWh no período</th><th></th></tr>
+  $("#connTable").innerHTML=`<table><tr><th>ID</th><th>Tipo</th><th class="n">Potência em uso (kW)</th><th class="n">Nominal (kW)</th><th class="n">Tarifa (R$/kWh)</th><th>Status</th><th class="n">Recargas no período</th><th class="n">kWh no período</th><th></th></tr>
   ${S.connectors.map((c,i)=>{ const st=calc(inPeriod(S.sessions).filter(s=>s.connectorId===c.id));
     return `<tr><td><b>${esc(c.id)}</b></td>
     <td><select onchange="updConn(${i},'type',this.value)">${["CCS2","Type 2","CHAdeMO","GB/T"].map(t=>`<option ${t===c.type?"selected":""}>${t}</option>`).join("")}</select></td>
     <td class="n"><input type="number" step="1" value="${c.powerKw}" onchange="updConn(${i},'powerKw',+this.value)"/></td>
+    <td class="n"><input type="number" step="1" value="${c.nominalKw??""}" placeholder="—" onchange="updConn(${i},'nominalKw',this.value===''?null:+this.value)"/></td>
     <td class="n"><input type="number" step="0.01" value="${c.priceKwh}" onchange="updConn(${i},'priceKwh',+this.value)"/></td>
     <td><select onchange="updConn(${i},'status',this.value)">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${k===c.status?"selected":""}>${v.label}</option>`).join("")}</select></td>
     <td class="n">${st.n}</td><td class="n">${num(st.kwh,1)}</td>

@@ -188,7 +188,8 @@ const SK_ONBOARD = "eg_onboard";
    (fora do app) até voltarem a operar: basta mover de volta para cá. */
 const STATIONS = [
   { id:"ELP-004", name:"Eletroposto Fukami", address:"Posto BR Fukami · R. Getúlio Vargas - Água Verde, Curitiba - PR", distanceKm:2.0, rating:null, badge:"⛽ Posto BR Fukami",
-    connectors:[{id:"C1",type:"CCS2",powerKw:60,priceKwh:1.99,status:"disponivel"},{id:"C2",type:"Type 2",powerKw:22,priceKwh:1.49,status:"disponivel"}]},
+    // 1 carregador DC de 80 kW, limitado a 75 kW.
+    connectors:[{id:"C1",type:"CCS2",powerKw:75,nominalKw:80,priceKwh:1.99,status:"disponivel"}]},
 ];
 
 /* Fora de operação por ora — mantidos para reativação futura. */
